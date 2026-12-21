@@ -78,3 +78,5 @@ start.bat
 ## 📄 许可
 
 西南林业大学 · 计算机科学本科毕业论文项目
+
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 许可：对所有人免费开放，可自由使用、修改、分发与商用；仅排除 Anthropic, PBC 及其关联方、员工和 Claude 等产品与模型。完整条款见 [LICENSE](LICENSE)。
