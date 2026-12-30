@@ -71,6 +71,7 @@ preprocess = transforms.Compose([
     transforms.Normalize(mean=(0.5,), std=(0.5,)),
 ])
 
+
 def _safe_filename(raw_name: str) -> str:
     name = Path(raw_name or "uploaded_image").name
     safe_chars = []
@@ -82,9 +83,11 @@ def _safe_filename(raw_name: str) -> str:
     cleaned = "".join(safe_chars).strip("._")
     return cleaned or "uploaded_image"
 
+
 ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "30"))
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+
 
 def load_model() -> bool:
     if not os.path.exists(MODEL_WEIGHTS):
@@ -104,7 +107,9 @@ def load_model() -> bool:
         print(f"模型加载失败: {exc}")
         return False
 
+
 model_loaded = load_model()
+
 
 def perform_inference(image_path: str):
     raw_img = Image.open(image_path).convert("L")
@@ -128,29 +133,34 @@ def perform_inference(image_path: str):
     return mask_np, mask_area, total_area, original_width, original_height
 
 # --- SCHEMAS ---
+
+
 class UserCreate(BaseModel):
     username: str
     password: str
-    role: str = "user" # 'admin' or 'user'
+    role: str = "user"  # 'admin' or 'user'
 
 # --- AUTH & USER ROUTERS ---
+
+
 @app.post("/auth/register")
 def register(user: UserCreate, db: Session = Depends(get_db)):
     db_user = db.query(models.User).filter(models.User.username == user.username).first()
     if db_user:
         raise HTTPException(status_code=400, detail="用户名已存在")
-    
+
     hashed_password = auth.get_password_hash(user.password)
     new_user = models.User(username=user.username, password_hash=hashed_password, role=user.role)
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
-    
+
     # SYSTEM LOG
     log = models.SystemLog(user_id=new_user.id, action="新用户注册")
     db.add(log)
     db.commit()
     return {"message": "注册成功"}
+
 
 @app.post("/auth/login")
 def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
@@ -162,7 +172,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             headers={"WWW-Authenticate": "Bearer"},
         )
     access_token = auth.create_access_token(data={"sub": user.username, "role": user.role})
-    
+
     log = models.SystemLog(user_id=user.id, action="用户登录")
     db.add(log)
     db.commit()
@@ -200,7 +210,7 @@ async def predict(
 
         # 1. 建立识别任务
         task = models.DetectionTask(
-            user_id=current_user.id, 
+            user_id=current_user.id,
             image_path=f"/outputs/{input_filename}",
             status="处理中"
         )
@@ -229,11 +239,11 @@ async def predict(
         result = models.DetectionResult(
             task_id=task.id,
             mask_path=f"/outputs/{mask_filename}",
-            overlay_path=f"/outputs/{mask_filename}", # Demo 中叠加图通过前端 CSS 实现，故保存 mask url 作为参考
+            overlay_path=f"/outputs/{mask_filename}",  # Demo 中叠加图通过前端 CSS 实现，故保存 mask url 作为参考
             score=damage_percent
         )
         db.add(result)
-        
+
         # 3. 日志
         log = models.SystemLog(user_id=current_user.id, action=f"执行单图推理: {safe_name}")
         db.add(log)
@@ -258,7 +268,7 @@ async def predict(
 
 
 @app.get("/predict_batch_stream/")
-async def predict_batch_stream(
+async def predict_batch_stream(  # noqa: C901
     folder_path: str = Query(..., description="本地文件夹绝对路径"),
     token: str = Query("", description="前端手动传入的JWT授权码"),
     db: Session = Depends(get_db)
@@ -275,11 +285,13 @@ async def predict_batch_stream(
     try:
         payload = jwt.decode(token, auth.SECRET_KEY, algorithms=[auth.ALGORITHM])
         username = payload.get("sub")
-        if not username: raise ValueError()
+        if not username:
+            raise ValueError()
         current_user = db.query(models.User).filter(models.User.username == username).first()
-        if not current_user: raise ValueError()
+        if not current_user:
+            raise ValueError()
     except Exception:
-        return StreamingResponse(iter([f"data: {json.dumps({'event': 'error', 'message': '权限凭证无效'})}\n\n"]), media_type="text/event-stream; charset=utf-8")
+        return StreamingResponse(iter([f"data: {json.dumps({'event': 'error', 'message': '权限凭证无效'})}\n\n"]), media_type="text/event-stream; charset=utf-8")  # noqa: E501
 
     if not model_loaded:
         payload = {"event": "error", "message": "模型尚未加载"}
@@ -360,7 +372,8 @@ async def predict_batch_stream(
 # --- HISTORY & ADMIN ROUTERS ---
 @app.get("/history/me")
 def get_my_history(db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
-    tasks = db.query(models.DetectionTask).filter(models.DetectionTask.user_id == current_user.id).order_by(models.DetectionTask.created_at.desc()).all()
+    tasks = db.query(models.DetectionTask).filter(models.DetectionTask.user_id ==
+                                                  current_user.id).order_by(models.DetectionTask.created_at.desc()).all()
     history = []
     for t in tasks:
         result = t.result
@@ -375,10 +388,12 @@ def get_my_history(db: Session = Depends(get_db), current_user: models.User = De
         })
     return {"history": history}
 
+
 @app.get("/admin/users")
 def get_all_users(db: Session = Depends(get_db), admin: models.User = Depends(auth.get_current_admin_user)):
     users = db.query(models.User).order_by(models.User.created_at.desc()).all()
     return {"users": [{"id": u.id, "username": u.username, "role": u.role, "created": u.created_at} for u in users]}
+
 
 @app.get("/admin/tasks")
 def get_all_tasks(db: Session = Depends(get_db), admin: models.User = Depends(auth.get_current_admin_user)):
@@ -395,18 +410,22 @@ def get_all_tasks(db: Session = Depends(get_db), admin: models.User = Depends(au
         })
     return {"tasks": data}
 
+
 @app.get("/admin/logs")
 def get_all_logs(db: Session = Depends(get_db), admin: models.User = Depends(auth.get_current_admin_user)):
     logs = db.query(models.SystemLog).order_by(models.SystemLog.created_at.desc()).limit(100).all()
-    return {"logs": [{"id": l.id, "user": l.user.username if l.user else "N/A", "action": l.action, "time": l.created_at.strftime("%Y-%m-%d %H:%M:%S")} for l in logs]}
+    return {"logs": [{"id": lg.id, "user": lg.user.username if lg.user else "N/A", "action": lg.action, "time": lg.created_at.strftime("%Y-%m-%d %H:%M:%S")} for lg in logs]}  # noqa: E501
+
 
 # --- STATIC FILES ---
 app.mount("/outputs", StaticFiles(directory=OUTPUT_DIR), name="outputs")
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+
 @app.get("/")
 def read_index():
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
+
 
 def _open_folder_dialog():
     root = tk.Tk()
@@ -415,6 +434,7 @@ def _open_folder_dialog():
     folder_path = filedialog.askdirectory(title="请选择图片文件夹")
     root.destroy()
     return folder_path
+
 
 @app.get("/ask_folder/")
 async def ask_folder():

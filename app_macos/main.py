@@ -246,7 +246,6 @@ def _parse_query_datetime(value: Optional[str], end_of_day: bool = False) -> Opt
     return datetime.fromisoformat(cleaned)
 
 
-
 class UserCreate(BaseModel):
     username: str
     password: str
@@ -358,7 +357,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
 
 
 @app.get("/history/detail/{task_id}")
-def get_history_detail(task_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
+def get_history_detail(task_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):  # noqa: E501
     task = db.query(models.DetectionTask).filter(models.DetectionTask.id == task_id).first()
     if not task:
         raise HTTPException(status_code=404, detail="记录不存在")
@@ -466,7 +465,7 @@ async def predict(
 
 
 @app.get("/predict_batch_stream/")
-async def predict_batch_stream(
+async def predict_batch_stream(  # noqa: C901
     folder_path: str = Query(..., description="本地文件夹绝对路径"),
     token: str = Query("", description="前端手动传入的JWT授权码"),
     db: Session = Depends(get_db),
@@ -684,7 +683,7 @@ def get_all_users(db: Session = Depends(get_db), admin: models.User = Depends(au
 
 
 @app.post("/admin/users")
-def create_admin_user(payload: AdminUserCreate, db: Session = Depends(get_db), admin: models.User = Depends(auth.get_current_admin_user)):
+def create_admin_user(payload: AdminUserCreate, db: Session = Depends(get_db), admin: models.User = Depends(auth.get_current_admin_user)):  # noqa: E501
     role = payload.role.strip().lower()
     if role not in {"user", "admin"}:
         raise HTTPException(status_code=400, detail="角色参数无效")
@@ -732,7 +731,7 @@ def update_admin_user(
         if user.id == admin.id and role != "admin":
             raise HTTPException(status_code=400, detail="不能修改自己的管理员权限")
         if user.role == "admin" and role != "admin":
-            active_admins = db.query(models.User).filter(models.User.role == "admin", models.User.is_active == True).count()
+            active_admins = db.query(models.User).filter(models.User.role == "admin", models.User.is_active.is_(True)).count()
             if active_admins <= 1:
                 raise HTTPException(status_code=400, detail="至少保留一个管理员账号")
         user.role = role
@@ -779,7 +778,7 @@ def delete_admin_user(
     if user.id == admin.id:
         raise HTTPException(status_code=400, detail="不能删除自己的账号")
     if user.role == "admin":
-        active_admins = db.query(models.User).filter(models.User.role == "admin", models.User.is_active == True).count()
+        active_admins = db.query(models.User).filter(models.User.role == "admin", models.User.is_active.is_(True)).count()
         if active_admins <= 1:
             raise HTTPException(status_code=400, detail="至少保留一个管理员账号")
 
@@ -846,12 +845,12 @@ def get_all_logs(db: Session = Depends(get_db), admin: models.User = Depends(aut
     return {
         "logs": [
             {
-                "id": l.id,
-                "user": l.user.username if l.user else "N/A",
-                "action": l.action,
-                "time": l.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+                "id": lg.id,
+                "user": lg.user.username if lg.user else "N/A",
+                "action": lg.action,
+                "time": lg.created_at.strftime("%Y-%m-%d %H:%M:%S"),
             }
-            for l in logs
+            for lg in logs
         ]
     }
 
